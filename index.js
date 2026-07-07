@@ -16,7 +16,7 @@ async function checkLcsdOpenData() {
 
     try {
         const response = await axios.get(apiUrl, { timeout: 30000 });
-        const allActivities = response.data.raw;
+        const allActivities = response.data;
 
         if (!Array.isArray(allActivities)) return;
 
