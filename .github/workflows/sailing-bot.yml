@@ -6,6 +6,13 @@ on:
     - cron: '*/30 * * * *'
   workflow_dispatch: # 容許你在 GitHub 網頁上手動點擊執行測試
 
+permissions:
+  contents: write
+
+concurrency:
+  group: lcsd-sailing-bot
+  cancel-in-progress: false
+
 jobs:
   run-bot:
     runs-on: ubuntu-latest
@@ -26,6 +33,15 @@ jobs:
         env:
           PHONE_NUMBER: ${{ secrets.PHONE_NUMBER }}
           CALLMEBOT_API_KEY: ${{ secrets.CALLMEBOT_API_KEY }}
-          UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
-          UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
         run: node index.js
+
+      - name: Persist notified state & keep workflow alive
+        run: |
+          if [ -n "$(git status --porcelain notified_state.json)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add notified_state.json
+            git commit -m "chore: update notified state [skip ci]"
+            git pull --rebase origin main
+            git push origin HEAD:main
+          fi
