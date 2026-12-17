@@ -118,18 +118,20 @@ async function checkLcsdOpenData() {
         const code = act.ACTIVITY_NO;
         const remainingQuota = Number(act.quotaRemaining !== undefined ? act.quotaRemaining : act.PLACES_LEFT);
         const releasedTomorrow = Number(act.PLACES_LEFT_REL_TMR || 0);
-        const openStart = extractDateStr(act.OPEN_ENROL_START_DATE) || '無';
-        const openEnd = extractDateStr(act.OPEN_ENROL_END_DATE) || '無';
         const pgmStart = extractDateStr(act.PGM_START_DATE) || '無';
         const pgmEnd = extractDateStr(act.PGM_END_DATE);
         const pgmDateText = pgmEnd && pgmEnd !== pgmStart ? `${pgmStart} ~ ${pgmEnd}` : pgmStart;
+        const dayText = act.TC_DAY ? ` (${act.TC_DAY})` : '';
+        const timeText = act.PGM_START_TIME && act.PGM_END_TIME
+            ? `\n🕘 時間: ${act.PGM_START_TIME} - ${act.PGM_END_TIME}`
+            : '';
 
         if (remainingQuota > 0) {
             currentMatchedCodes.add(code);
             if (!state.notified[code]) {
                 newItems.push({
                     code,
-                    text: `⛵ *${act.TC_PGM_NAME}*\n🆔 Code: ${code}\n📍 地點: ${act.TC_VENUE}\n📆 活動日期: ${pgmDateText}\n📊 剩餘名額: ${remainingQuota} 個\n🗓️ 公開報名: ${openStart} ~ ${openEnd}\n---`,
+                    text: `⛵ *${act.TC_PGM_NAME}*\n🆔 Code: ${code}\n📍 地點: ${act.TC_VENUE}\n📅 上課日期: ${pgmDateText}${dayText}${timeText}\n📊 剩餘名額: ${remainingQuota} 個\n---`,
                 });
             }
         }
@@ -140,7 +142,7 @@ async function checkLcsdOpenData() {
             if (!state.notified[relKey]) {
                 newItems.push({
                     code: relKey,
-                    text: `⛵ *${act.TC_PGM_NAME}*\n🆔 Code: ${code}\n📍 地點: ${act.TC_VENUE}\n📆 活動日期: ${pgmDateText}\n⏰ 明日釋放名額: ${releasedTomorrow} 個\n🗓️ 公開報名: ${openStart} ~ ${openEnd}\n---`,
+                    text: `⛵ *${act.TC_PGM_NAME}*\n🆔 Code: ${code}\n📍 地點: ${act.TC_VENUE}\n📅 上課日期: ${pgmDateText}${dayText}${timeText}\n⏰ 明日釋放名額: ${releasedTomorrow} 個\n---`,
                 });
             }
         }
