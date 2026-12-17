@@ -10,6 +10,11 @@ const MAX_MESSAGE_LEN = 800;
 const MAX_CHUNKS_PER_RUN = 3;
 const showIncomingDateWithQuota = true;
 
+function extractDateStr(value) {
+    const match = String(value || '').match(/(\d{4}-\d{2}-\d{2})/);
+    return match ? match[1] : null;
+}
+
 function getHongKongDateString(date = new Date()) {
     return new Intl.DateTimeFormat('en-CA', {
         timeZone: 'Asia/Hong_Kong',
@@ -82,37 +87,62 @@ async function checkLcsdOpenData() {
         throw new Error('LCSD API 回傳格式非陣列');
     }
 
-    // 1. 篩選風帆及日期邏輯（採用香港日期 YYYY-MM-DD 比對）
-    const matchedActivities = allActivities.filter(act => {
+    // 1. 篩選已進入「公開報名期」的風帆班（排除抽籤期及中籤／候補付款期）
+    const openEnrolActivities = allActivities.filter(act => {
         if (act.TC_ACT_TYPE_NAME !== '風帆') return false;
 
-        const ballotEndDateText = act.BALLOT_END_DATE || '';
-        const ballotEndDateMatch = ballotEndDateText.match(/(\d{4}-\d{2}-\d{2})/);
-        const ballotEndDateStr = ballotEndDateMatch ? ballotEndDateMatch[1] : null;
+        const openEnrolStartStr = extractDateStr(act.OPEN_ENROL_START_DATE);
+        const openEnrolEndStr = extractDateStr(act.OPEN_ENROL_END_DATE);
 
-        const isIncomingDate = ballotEndDateStr ? ballotEndDateStr < todayHK : false;
-        const remainingQuota = act.quotaRemaining !== undefined ? act.quotaRemaining : act.PLACES_LEFT;
-        const hasRemainingPlaces = Number(remainingQuota) > 0;
+        const isInOpenEnrolPeriod = Boolean(
+            openEnrolStartStr &&
+            todayHK >= openEnrolStartStr &&
+            (!openEnrolEndStr || todayHK <= openEnrolEndStr)
+        );
+        if (!isInOpenEnrolPeriod) return false;
 
-        return !showIncomingDateWithQuota || (isIncomingDate && hasRemainingPlaces);
+        const remainingQuota = Number(act.quotaRemaining !== undefined ? act.quotaRemaining : act.PLACES_LEFT);
+        const releasedTomorrow = Number(act.PLACES_LEFT_REL_TMR || 0);
+        const hasQuota = remainingQuota > 0 || releasedTomorrow > 0;
+
+        return !showIncomingDateWithQuota || hasQuota;
     });
 
-    console.log(`符合條件的風帆班共 ${matchedActivities.length} 個`);
+    console.log(`已進入公開報名期且有名額／將釋放名額的風帆班共 ${openEnrolActivities.length} 個`);
 
     const newItems = [];
     const currentMatchedCodes = new Set();
 
     // 2. 核心比對邏輯：檢查哪些班未通知過
-    for (const act of matchedActivities) {
+    for (const act of openEnrolActivities) {
         const code = act.ACTIVITY_NO;
-        currentMatchedCodes.add(code);
+        const remainingQuota = Number(act.quotaRemaining !== undefined ? act.quotaRemaining : act.PLACES_LEFT);
+        const releasedTomorrow = Number(act.PLACES_LEFT_REL_TMR || 0);
+        const openStart = extractDateStr(act.OPEN_ENROL_START_DATE) || '無';
+        const openEnd = extractDateStr(act.OPEN_ENROL_END_DATE) || '無';
+        const pgmStart = extractDateStr(act.PGM_START_DATE) || '無';
+        const pgmEnd = extractDateStr(act.PGM_END_DATE);
+        const pgmDateText = pgmEnd && pgmEnd !== pgmStart ? `${pgmStart} ~ ${pgmEnd}` : pgmStart;
 
-        if (!state.notified[code]) {
-            const remainingQuota = act.quotaRemaining !== undefined ? act.quotaRemaining : act.PLACES_LEFT;
-            newItems.push({
-                code,
-                text: `⛵ *${act.TC_PGM_NAME}*\n🆔 Code: ${code}\n📍 地點: ${act.TC_VENUE}\n📊 剩餘名額: ${remainingQuota} 個\n📅 抽籤截止: ${act.BALLOT_END_DATE || '無'}\n---`,
-            });
+        if (remainingQuota > 0) {
+            currentMatchedCodes.add(code);
+            if (!state.notified[code]) {
+                newItems.push({
+                    code,
+                    text: `⛵ *${act.TC_PGM_NAME}*\n🆔 Code: ${code}\n📍 地點: ${act.TC_VENUE}\n📆 活動日期: ${pgmDateText}\n📊 剩餘名額: ${remainingQuota} 個\n🗓️ 公開報名: ${openStart} ~ ${openEnd}\n---`,
+                });
+            }
+        }
+
+        if (releasedTomorrow > 0) {
+            const relKey = `${code}:rel_tmr`;
+            currentMatchedCodes.add(relKey);
+            if (!state.notified[relKey]) {
+                newItems.push({
+                    code: relKey,
+                    text: `⛵ *${act.TC_PGM_NAME}*\n🆔 Code: ${code}\n📍 地點: ${act.TC_VENUE}\n📆 活動日期: ${pgmDateText}\n⏰ 明日釋放名額: ${releasedTomorrow} 個\n🗓️ 公開報名: ${openStart} ~ ${openEnd}\n---`,
+                });
+            }
         }
     }
 
