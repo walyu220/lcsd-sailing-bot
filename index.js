@@ -225,27 +225,57 @@ async function checkLcsdOpenData() {
     }
 }
 
+function getRecipients() {
+    const recipients = [];
+    const suffixes = ['', '_2', '_3', '_4', '_5'];
+
+    for (let idx = 0; idx < suffixes.length; idx++) {
+        const suffix = suffixes[idx];
+        const phone = (process.env[`PHONE_NUMBER${suffix}`] || '').trim();
+        const apiKey = (process.env[`CALLMEBOT_API_KEY${suffix}`] || '').trim();
+        const label = `收件人 #${idx + 1}`;
+
+        if (phone && apiKey) {
+            recipients.push({ label, phone, apiKey });
+        } else if (phone || apiKey) {
+            console.warn(`⚠️ ${label} 設定不完整（缺少電話或 API Key），暫時略過`);
+        }
+    }
+
+    return recipients;
+}
+
 async function sendWhatsApp(text) {
-    const phone = process.env.PHONE_NUMBER;
-    const apiKey = process.env.CALLMEBOT_API_KEY;
-    if (!phone || !apiKey) {
+    const recipients = getRecipients();
+    if (recipients.length === 0) {
         throw new Error('缺少 PHONE_NUMBER 或 CALLMEBOT_API_KEY 環境變數');
     }
-    const url = `https://api.callmebot.com/whatsapp.php?phone=${encodeURIComponent(phone)}&text=${encodeURIComponent(text)}&apikey=${encodeURIComponent(apiKey)}`;
 
-    try {
-        const res = await axios.get(url, { timeout: 20000 });
-        const body = String(res.data || '');
-        if (res.status === 200 && body.includes('Message queued')) {
-            console.log('🚀 狀態變更！WhatsApp 提示已發送！');
-            return true;
+    let anySuccess = false;
+
+    for (let i = 0; i < recipients.length; i++) {
+        const { label, phone, apiKey } = recipients[i];
+        const url = `https://api.callmebot.com/whatsapp.php?phone=${encodeURIComponent(phone)}&text=${encodeURIComponent(text)}&apikey=${encodeURIComponent(apiKey)}`;
+
+        try {
+            const res = await axios.get(url, { timeout: 20000 });
+            const body = String(res.data || '');
+            if (res.status === 200 && body.includes('Message queued')) {
+                console.log(`🚀 狀態變更！已發送 WhatsApp 提示俾 ${label}！`);
+                anySuccess = true;
+            } else {
+                console.error(`❌ ${label} CallMeBot 回傳異常 (HTTP ${res.status})`);
+            }
+        } catch (error) {
+            console.error(`❌ ${label} CallMeBot 傳送失敗:`, error.message);
         }
-        console.error(`❌ CallMeBot 回傳異常 (HTTP ${res.status}):`, body.slice(0, 300));
-        return false;
-    } catch (error) {
-        console.error('❌ CallMeBot 傳送失敗:', error.message);
-        return false;
+
+        if (i < recipients.length - 1) {
+            await sleep(2000);
+        }
     }
+
+    return anySuccess;
 }
 
 checkLcsdOpenData().catch(error => {

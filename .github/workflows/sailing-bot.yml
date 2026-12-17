@@ -33,6 +33,8 @@ jobs:
         env:
           PHONE_NUMBER: ${{ secrets.PHONE_NUMBER }}
           CALLMEBOT_API_KEY: ${{ secrets.CALLMEBOT_API_KEY }}
+          PHONE_NUMBER_2: ${{ secrets.PHONE_NUMBER_2 }}
+          CALLMEBOT_API_KEY_2: ${{ secrets.CALLMEBOT_API_KEY_2 }}
         run: node index.js
 
       - name: Persist notified state & keep workflow alive
